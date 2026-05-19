@@ -60,3 +60,12 @@ class SwapEmployeesRequest(BaseModel):
 class ReplaceDutyRequest(BaseModel):
     duty_type: str
     employee_id: int
+
+class NoteRequest(BaseModel):
+    note_text: str
+
+class ReviewCreateRequest(BaseModel):
+    name: str
+
+class ReviewUpdateRequest(BaseModel):
+    amount: int

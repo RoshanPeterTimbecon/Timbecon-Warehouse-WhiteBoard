@@ -1,5 +1,7 @@
 from fastapi import FastAPI, Depends, HTTPException
 from sqlalchemy.orm import Session, selectinload
+ 
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.database import get_db
 from app.models import Department, Employee
@@ -7,8 +9,22 @@ from app.schemas import SwapEmployeesRequest
 from datetime import date
 from app.models import Duty
 from app.schemas import ReplaceDutyRequest
+from app.models import DutyNote
+from app.schemas import NoteRequest
+from app.models import ReviewScore
+from app.schemas import ReviewCreateRequest, ReviewUpdateRequest
+
+from app.models import Department, Employee, Duty, DutyNote, ReviewScore
 
 app = FastAPI(title="Warehouse Duty Board API")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 @app.get("/")
@@ -18,6 +34,7 @@ def root():
 
 @app.get("/board")
 def get_board(db: Session = Depends(get_db)):
+
     departments = (
         db.query(Department)
         .options(selectinload(Department.employees))
@@ -58,6 +75,20 @@ def get_board(db: Session = Depends(get_db)):
         .all()
     )
 
+    today = date.today()
+
+    duties = (
+        db.query(Duty)
+        .filter(Duty.duty_date == today)
+        .all()
+    )
+
+    note = (
+        db.query(DutyNote)
+        .filter(DutyNote.note_date == today)
+        .first()
+    )
+
     return {
         "departments": board,
         "on_leave": [
@@ -68,7 +99,20 @@ def get_board(db: Session = Depends(get_db)):
                 "is_on_leave": emp.is_on_leave,
             }
             for emp in on_leave
-        ]
+        ],
+        "duties": [
+            {
+                "id": duty.id,
+                "duty_type": duty.duty_type,
+                "employee": {
+                    "id": duty.employee.id,
+                    "name": duty.employee.name
+                } if duty.employee else None,
+                "manually_overridden": duty.manually_overridden
+            }
+            for duty in duties
+        ],
+        "note": note.note_text if note else ""
     }
 
 @app.post("/employees/{employee_id}/toggle-leave")
@@ -246,4 +290,121 @@ def replace_duty(
         "duty_type": request.duty_type,
         "employee_id": employee.id,
         "employee_name": employee.name
+    }
+
+@app.post("/notes/today")
+def save_today_note(
+    request: NoteRequest,
+    db: Session = Depends(get_db)
+):
+    today = date.today()
+
+    note = (
+        db.query(DutyNote)
+        .filter(DutyNote.note_date == today)
+        .first()
+    )
+
+    if not note:
+        note = DutyNote(
+            note_date=today,
+            note_text=request.note_text
+        )
+        db.add(note)
+    else:
+        note.note_text = request.note_text
+
+    db.commit()
+
+    return {
+        "message": "Note saved successfully",
+        "note_date": today,
+        "note_text": request.note_text
+    }
+
+@app.get("/notes/today")
+def get_today_note(db: Session = Depends(get_db)):
+    today = date.today()
+
+    note = (
+        db.query(DutyNote)
+        .filter(DutyNote.note_date == today)
+        .first()
+    )
+
+    return {
+        "note_date": today,
+        "note_text": note.note_text if note else ""
+    }
+
+@app.get("/reviews")
+def get_reviews(db: Session = Depends(get_db)):
+    reviews = (
+        db.query(ReviewScore)
+        .order_by(ReviewScore.review_count.desc(), ReviewScore.name)
+        .all()
+    )
+
+    return [
+        {
+            "id": review.id,
+            "name": review.name,
+            "review_count": review.review_count
+        }
+        for review in reviews
+    ]
+
+@app.post("/reviews")
+def add_review_person(
+    request: ReviewCreateRequest,
+    db: Session = Depends(get_db)
+):
+    existing = (
+        db.query(ReviewScore)
+        .filter(ReviewScore.name == request.name)
+        .first()
+    )
+
+    if existing:
+        raise HTTPException(status_code=400, detail="Name already exists")
+
+    review = ReviewScore(
+        name=request.name,
+        review_count=0
+    )
+
+    db.add(review)
+    db.commit()
+    db.refresh(review)
+
+    return {
+        "id": review.id,
+        "name": review.name,
+        "review_count": review.review_count
+    }
+
+@app.post("/reviews/{review_id}/change")
+def change_review_count(
+    review_id: int,
+    request: ReviewUpdateRequest,
+    db: Session = Depends(get_db)
+):
+    review = (
+        db.query(ReviewScore)
+        .filter(ReviewScore.id == review_id)
+        .first()
+    )
+
+    if not review:
+        raise HTTPException(status_code=404, detail="Review person not found")
+
+    review.review_count = max(0, review.review_count + request.amount)
+
+    db.commit()
+    db.refresh(review)
+
+    return {
+        "id": review.id,
+        "name": review.name,
+        "review_count": review.review_count
     }

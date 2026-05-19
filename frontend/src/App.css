@@ -1,0 +1,63 @@
+.app {
+  width: min(1180px, 100%);
+  margin: 0 auto;
+  padding: 32px 24px 48px;
+  box-sizing: border-box;
+  text-align: left;
+}
+
+.app-header {
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--border);
+}
+
+.department-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+  margin: 24px 0;
+}
+
+.department-card,
+.board-section {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  padding: 18px;
+}
+
+.board-section {
+  margin-top: 16px;
+}
+
+.employee-list {
+  display: grid;
+  gap: 8px;
+}
+
+.employee-row {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+
+.employee-row:first-child {
+  border-top: 0;
+}
+
+.employee-id {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.status-message {
+  padding: 32px;
+  text-align: center;
+}
+
+.error {
+  color: #b42318;
+}
