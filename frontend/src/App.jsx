@@ -1,75 +1,340 @@
 import { useEffect, useState } from "react";
-import { getBoard } from "./api/boardApi";
+
+import {
+  getBoard,
+  toggleLeave,
+  swapEmployees,
+  replaceDuty,
+  saveTodayNote,
+  getReviews,
+  addReviewPerson,
+  changeReviewCount,
+} from "./api/boardApi";
+
+import { FiMoreVertical } from "react-icons/fi";
+
 import "./App.css";
 
 function App() {
   const [board, setBoard] = useState(null);
+  const [reviews, setReviews] = useState([]);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    async function loadBoard() {
-      try {
-        const data = await getBoard();
-        setBoard(data);
-      } catch (err) {
-        setError("Failed to load board data");
-        console.error(err);
-      } finally {
-        setLoading(false);
-      }
-    }
+  const [openMenuEmployeeId, setOpenMenuEmployeeId] = useState(null);
 
+  const [noteText, setNoteText] = useState("");
+  const [newReviewName, setNewReviewName] = useState("");
+
+  const [swapEmployeeId, setSwapEmployeeId] = useState(null);
+  const [swapTargetId, setSwapTargetId] = useState("");
+
+  const [replaceDutyType, setReplaceDutyType] = useState(null);
+  const [replaceEmployeeId, setReplaceEmployeeId] = useState("");
+
+  async function loadBoard() {
+    try {
+      const data = await getBoard();
+      setBoard(data);
+      setNoteText(data.note || "");
+    } catch (err) {
+      setError("Failed to load board data");
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function loadReviews() {
+    try {
+      const data = await getReviews();
+      setReviews(data);
+    } catch (err) {
+      console.error("Failed to load reviews", err);
+    }
+  }
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadBoard();
+    loadReviews();
   }, []);
 
-  if (loading) return <p className="status-message">Loading board...</p>;
-  if (error) return <p className="status-message error">{error}</p>;
+  if (loading) return <p>Loading board...</p>;
+  if (error) return <p>{error}</p>;
 
   return (
-    <main className="app">
-      <header className="app-header">
-        <h1>Warehouse Duty Board</h1>
-      </header>
+    <div className="app">
+      <h1>Warehouse Duty Board</h1>
 
-      <section className="department-grid" aria-label="Departments">
+      <div className="section">
+        <h2>Current Duties</h2>
+
+        {board.duties.length === 0 ? (
+          <p>No duties assigned today</p>
+        ) : (
+          board.duties.map((duty) => (
+            <div className="employee-row" key={duty.id}>
+              <strong>{duty.duty_type}</strong>
+
+              <span>
+                {duty.employee
+                  ? `${duty.employee.id} - ${duty.employee.name}`
+                  : "Unassigned"}
+              </span>
+
+              <button
+                onClick={() => {
+                  setReplaceDutyType(duty.duty_type);
+                  setReplaceEmployeeId("");
+                }}
+              >
+                Replace
+              </button>
+            </div>
+          ))
+        )}
+      </div>
+
+      <div className="department-grid">
         {board.departments.map((department) => (
-          <article className="department-card" key={department.id}>
+          <div className="department-card" key={department.id}>
             <h2>{department.name}</h2>
 
-            <div className="employee-list">
-              {department.employees.map((employee) => (
-                <div className="employee-row" key={employee.id}>
-                  <span className="employee-id">{employee.id}</span>
-                  <span>{employee.name}</span>
-                </div>
-              ))}
-            </div>
-          </article>
-        ))}
-      </section>
-
-      <section className="board-section">
-        <h2>On Leave</h2>
-        {board.on_leave.length === 0 ? (
-          <p>No employees on leave</p>
-        ) : (
-          <div className="employee-list">
-            {board.on_leave.map((employee) => (
+            {department.employees.map((employee) => (
               <div className="employee-row" key={employee.id}>
-                <span className="employee-id">{employee.id}</span>
-                <span>{employee.name}</span>
+                <div>
+                  {employee.id} - {employee.name}
+                </div>
+
+                <div className="employee-actions">
+                  <button
+                    className="menu-button"
+                    onClick={() => {
+                      setOpenMenuEmployeeId(
+                        openMenuEmployeeId === employee.id ? null : employee.id
+                      );
+                    }}
+                  >
+                    <FiMoreVertical />
+                  </button>
+
+                  {openMenuEmployeeId === employee.id && (
+                    <div className="dropdown-menu">
+                      <button
+                        onClick={async () => {
+                          await toggleLeave(employee.id);
+                          setOpenMenuEmployeeId(null);
+                          await loadBoard();
+                        }}
+                      >
+                        On Leave
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          setSwapEmployeeId(employee.id);
+                          setSwapTargetId("");
+                          setOpenMenuEmployeeId(null);
+                        }}
+                      >
+                        Swap
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
             ))}
           </div>
-        )}
-      </section>
+        ))}
+      </div>
 
-      <section className="board-section">
+      <div className="section">
+        <h2>On Leave</h2>
+
+        {board.on_leave.length === 0 ? (
+          <p>No employees on leave</p>
+        ) : (
+          board.on_leave.map((employee) => (
+            <div className="employee-row" key={employee.id}>
+              <span>
+                {employee.id} - {employee.name}
+              </span>
+
+              <button
+                onClick={async () => {
+                  await toggleLeave(employee.id);
+                  await loadBoard();
+                }}
+              >
+                Return
+              </button>
+            </div>
+          ))
+        )}
+      </div>
+
+      <div className="section">
         <h2>Today's Note</h2>
-        <p>{board.note || "No note added"}</p>
-      </section>
-    </main>
+
+        <textarea
+          className="note-textarea"
+          value={noteText}
+          onChange={(e) => setNoteText(e.target.value)}
+          rows={5}
+        />
+
+        <button
+          onClick={async () => {
+            await saveTodayNote(noteText);
+            await loadBoard();
+          }}
+        >
+          Save Note
+        </button>
+      </div>
+
+      <div className="section">
+        <h2>Reviews</h2>
+
+        <div className="review-add-row">
+          <input
+            value={newReviewName}
+            onChange={(e) => setNewReviewName(e.target.value)}
+            placeholder="Enter name"
+          />
+
+          <button
+            onClick={async () => {
+              if (!newReviewName.trim()) return;
+
+              await addReviewPerson(newReviewName.trim());
+              setNewReviewName("");
+              await loadReviews();
+            }}
+          >
+            Add
+          </button>
+        </div>
+
+        {reviews.length === 0 ? (
+          <p>No review records yet</p>
+        ) : (
+          reviews.map((review) => (
+            <div className="employee-row" key={review.id}>
+              <span>{review.name}</span>
+
+              <strong>{review.review_count}</strong>
+
+              <div>
+                <button
+                  onClick={async () => {
+                    await changeReviewCount(review.id, 1);
+                    await loadReviews();
+                  }}
+                >
+                  +
+                </button>
+
+                <button
+                  onClick={async () => {
+                    await changeReviewCount(review.id, -1);
+                    await loadReviews();
+                  }}
+                >
+                  -
+                </button>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {swapEmployeeId && (
+        <div className="modal-backdrop">
+          <div className="modal">
+            <h3>Swap Employee</h3>
+
+            <input
+              value={swapTargetId}
+              onChange={(e) => setSwapTargetId(e.target.value)}
+              placeholder="Enter employee ID"
+            />
+
+            <div className="modal-actions">
+              <button
+                onClick={async () => {
+                  if (!swapTargetId) return;
+
+                  await swapEmployees(swapEmployeeId, Number(swapTargetId));
+
+                  setSwapEmployeeId(null);
+                  setSwapTargetId("");
+
+                  await loadBoard();
+                }}
+              >
+                Swap
+              </button>
+
+              <button
+                onClick={() => {
+                  setSwapEmployeeId(null);
+                  setSwapTargetId("");
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {replaceDutyType && (
+        <div className="modal-backdrop">
+          <div className="modal">
+            <h3>Replace Duty</h3>
+
+            <p>
+              Duty: <strong>{replaceDutyType}</strong>
+            </p>
+
+            <input
+              value={replaceEmployeeId}
+              onChange={(e) => setReplaceEmployeeId(e.target.value)}
+              placeholder="Enter employee ID"
+            />
+
+            <div className="modal-actions">
+              <button
+                onClick={async () => {
+                  if (!replaceEmployeeId) return;
+
+                  await replaceDuty(replaceDutyType, Number(replaceEmployeeId));
+
+                  setReplaceDutyType(null);
+                  setReplaceEmployeeId("");
+
+                  await loadBoard();
+                }}
+              >
+                Replace
+              </button>
+
+              <button
+                onClick={() => {
+                  setReplaceDutyType(null);
+                  setReplaceEmployeeId("");
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
